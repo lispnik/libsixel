@@ -1,0 +1,82 @@
+# One workflow per platform -- see ci-linux.yml for why.
+#
+# Windows runs the same suite, but SBCL comes from Chocolatey, libsixel from
+# MSYS2, and the steps are PowerShell.  It is where DLL naming
+# (libsixel-1.dll), drive-letter paths handed to libsixel's file functions,
+# and text-mode file descriptors in the encoder's :outfile get tested.
+
+name: Windows
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: sbcl · windows-latest
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install SBCL
+        shell: pwsh
+        run: choco install sbcl --no-progress -y
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-libsixel
+
+      - name: Put the MinGW DLLs and SBCL on PATH
+        shell: pwsh
+        run: |
+          echo "D:\a\_temp\msys64\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          echo "C:\Program Files\Steel Bank Common Lisp" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Report what is available
+        shell: pwsh
+        run: |
+          sbcl --version
+          Get-ChildItem D:\a\_temp\msys64\mingw64\bin\libsixel*.dll
+
+      - name: Install and configure ocicl
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/ocicl/ocicl.git $env:USERPROFILE\ocicl-src
+          cd $env:USERPROFILE\ocicl-src
+          sbcl --non-interactive --load setup.lisp
+          # setup.lisp does not put ocicl on PATH on Windows, and where it
+          # lands differs from Unix, so find it rather than guess.
+          $found = Get-ChildItem -Path $env:USERPROFILE, $env:LOCALAPPDATA -Filter "ocicl*.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $found) { Write-Host "ocicl executable not found after setup"; exit 1 }
+          Write-Host "ocicl at $($found.FullName)"
+          echo "$($found.DirectoryName)" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Restore dependencies
+        shell: pwsh
+        run: |
+          ocicl setup
+          ocicl install
+
+      - name: Report which libsixel was loaded
+        shell: pwsh
+        run: |
+          sbcl --non-interactive `
+            --load "$env:USERPROFILE\AppData\Local\ocicl\ocicl-runtime.lisp" `
+            --eval '(asdf:initialize-source-registry (list :source-registry (list :directory (uiop:getcwd)) :inherit-configuration))' `
+            --eval '(asdf:load-system :libsixel)' `
+            --eval '(format t "~&loaded: ~{~A~^, ~}~%" (mapcar (function cffi:foreign-library-pathname) (cffi:list-foreign-libraries)))'
+
+      - name: Run tests
+        shell: pwsh
+        run: |
+          sbcl --non-interactive `
+            --load "$env:USERPROFILE\AppData\Local\ocicl\ocicl-runtime.lisp" `
+            --eval '(asdf:initialize-source-registry (list :source-registry (list :directory (uiop:getcwd)) :inherit-configuration))' `
+            --eval '(asdf:load-system :libsixel/test)' `
+            --eval '(uiop:quit (if (libsixel/test:run-tests) 0 1))'

@@ -1,0 +1,53 @@
+# One workflow per platform -- see ci-linux.yml for why.
+#
+# macOS runs Homebrew's libsixel (saitoha's 1.8.x line, built with debug
+# tracing on, so expect "making histogram..." chatter on stderr).  It is also
+# the job that exercises the library search list in src/library.lisp: dlopen
+# on macOS does not look in /opt/homebrew/lib, so a bare name alone fails.
+
+name: macOS
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: sbcl · macos-latest
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install SBCL and libsixel
+        run: brew install sbcl libsixel
+
+      - name: Install and configure ocicl
+        run: |
+          git clone --depth 1 https://github.com/ocicl/ocicl.git "$HOME/ocicl-src"
+          ( cd "$HOME/ocicl-src" && sbcl --non-interactive --load setup.lisp )
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Restore dependencies
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          ocicl setup
+          ocicl install
+
+      - name: Report which libsixel was loaded
+        run: |
+          sbcl --non-interactive \
+            --load "$HOME/.local/share/ocicl/ocicl-runtime.lisp" \
+            --eval '(asdf:initialize-source-registry (list :source-registry (list :directory (uiop:getcwd)) :inherit-configuration))' \
+            --eval '(asdf:load-system :libsixel)' \
+            --eval '(format t "~&loaded: ~{~A~^, ~}~%" (mapcar (function cffi:foreign-library-pathname) (cffi:list-foreign-libraries)))'
+
+      - name: Run tests
+        run: |
+          sbcl --non-interactive \
+            --load "$HOME/.local/share/ocicl/ocicl-runtime.lisp" \
+            --eval '(asdf:initialize-source-registry (list :source-registry (list :directory (uiop:getcwd)) :inherit-configuration))' \
+            --eval '(asdf:load-system :libsixel/test)' \
+            --eval '(uiop:quit (if (libsixel/test:run-tests) 0 1))'

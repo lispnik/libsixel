@@ -1,0 +1,69 @@
+# One workflow per platform -- ci-linux.yml, ci-macos.yml, ci-windows.yml --
+# rather than a matrix in one file, so each platform gets its own status
+# badge (GitHub's badge endpoint ignores ?job=, so a matrix leg cannot be
+# badged on its own).
+#
+# Linux matters because distributions ship the libsixel/libsixel fork
+# (1.10.x), not saitoha's 1.8.x that Homebrew has, so this is the job that
+# proves the binding works against both lines.  Both architectures, since
+# the release builds and tests should agree on arm64 too.
+
+name: Linux
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: sbcl · ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install SBCL and libsixel
+        run: |
+          sudo apt-get update
+          # Nothing is groveled or compiled, so no C toolchain is needed.
+          sudo apt-get install -y sbcl libsixel1
+
+      - name: Install and configure ocicl
+        run: |
+          # Clone the ocicl tool outside the repo so it does not collide with
+          # this project's gitignored ocicl/ dependency directory.
+          git clone --depth 1 https://github.com/ocicl/ocicl.git "$HOME/ocicl-src"
+          ( cd "$HOME/ocicl-src" && sbcl --non-interactive --load setup.lisp )
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Restore dependencies
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          ocicl setup
+          ocicl install
+
+      - name: Report which libsixel was loaded
+        run: |
+          sbcl --non-interactive \
+            --load "$HOME/.local/share/ocicl/ocicl-runtime.lisp" \
+            --eval '(asdf:initialize-source-registry (list :source-registry (list :directory (uiop:getcwd)) :inherit-configuration))' \
+            --eval '(asdf:load-system :libsixel)' \
+            --eval '(format t "~&loaded: ~{~A~^, ~}~%" (mapcar (function cffi:foreign-library-pathname) (cffi:list-foreign-libraries)))'
+
+      - name: Run tests
+        run: |
+          sbcl --non-interactive \
+            --load "$HOME/.local/share/ocicl/ocicl-runtime.lisp" \
+            --eval '(asdf:initialize-source-registry (list :source-registry (list :directory (uiop:getcwd)) :inherit-configuration))' \
+            --eval '(asdf:load-system :libsixel/test)' \
+            --eval '(uiop:quit (if (libsixel/test:run-tests) 0 1))'

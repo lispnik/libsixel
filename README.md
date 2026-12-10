@@ -1,5 +1,9 @@
 # libsixel
 
+[![Linux](https://github.com/lispnik/libsixel/actions/workflows/ci-linux.yml/badge.svg)](https://github.com/lispnik/libsixel/actions/workflows/ci-linux.yml)
+[![macOS](https://github.com/lispnik/libsixel/actions/workflows/ci-macos.yml/badge.svg)](https://github.com/lispnik/libsixel/actions/workflows/ci-macos.yml)
+[![Windows](https://github.com/lispnik/libsixel/actions/workflows/ci-windows.yml/badge.svg)](https://github.com/lispnik/libsixel/actions/workflows/ci-windows.yml)
+
 A Common Lisp CFFI binding to [libsixel](https://github.com/saitoha/libsixel),
 the SIXEL graphics encoder/decoder. It lets you show images in terminals that
 support SIXEL (xterm `-ti vt340`, mlterm, WezTerm, foot, iTerm2, Konsole, …),
