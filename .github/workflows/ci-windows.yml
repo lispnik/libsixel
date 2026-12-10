@@ -73,6 +73,20 @@ jobs:
             --eval '(asdf:load-system :libsixel)' `
             --eval '(format t "~&loaded: ~{~A~^, ~}~%" (mapcar (function cffi:foreign-library-pathname) (cffi:list-foreign-libraries)))'
 
+      - name: Debug image loading
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          sbcl --non-interactive `
+            --load "$env:USERPROFILE\AppData\Local\ocicl\ocicl-runtime.lisp" `
+            --eval '(asdf:initialize-source-registry (list :source-registry (list :directory (uiop:getcwd)) :inherit-configuration))' `
+            --load ci/debug.lisp
+          Get-ChildItem dbg.png
+          Format-Hex dbg.png | Select-Object -First 4
+          Get-ChildItem D:\a\_temp\msys64\ucrt64\bin\img2sixel*
+          & D:\a\_temp\msys64\ucrt64\bin\img2sixel.exe dbg.png | Measure-Object -Character
+          Write-Host "img2sixel exit: $LASTEXITCODE"
+
       - name: Run tests
         shell: pwsh
         run: |
