@@ -1,9 +1,10 @@
 # One workflow per platform -- see ci-linux.yml for why.
 #
 # Windows runs the same suite, but SBCL comes from Chocolatey, libsixel from
-# MSYS2, and the steps are PowerShell.  It is where DLL naming
-# (libsixel-1.dll), drive-letter paths handed to libsixel's file functions,
-# and text-mode file descriptors in the encoder's :outfile get tested.
+# MSYS2's UCRT64 environment (MINGW64 has no libsixel package), and the
+# steps are PowerShell.  It is where DLL naming (libsixel-1.dll), drive-letter
+# paths handed to libsixel's file functions, and text-mode file descriptors
+# in the encoder's :outfile get tested.
 
 name: Windows
 
@@ -27,22 +28,22 @@ jobs:
 
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: false
           install: >-
-            mingw-w64-x86_64-libsixel
+            mingw-w64-ucrt-x86_64-libsixel
 
-      - name: Put the MinGW DLLs and SBCL on PATH
+      - name: Put the UCRT64 DLLs and SBCL on PATH
         shell: pwsh
         run: |
-          echo "D:\a\_temp\msys64\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          echo "D:\a\_temp\msys64\ucrt64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           echo "C:\Program Files\Steel Bank Common Lisp" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Report what is available
         shell: pwsh
         run: |
           sbcl --version
-          Get-ChildItem D:\a\_temp\msys64\mingw64\bin\libsixel*.dll
+          Get-ChildItem D:\a\_temp\msys64\ucrt64\bin\libsixel*.dll
 
       - name: Install and configure ocicl
         shell: pwsh
